@@ -59,7 +59,8 @@ def convert_to_audio(multiframe, count):
   with torch.inference_mode():
     audio_hat = model.decode(codes)
   
-  audio_slice = audio_hat[:, :, 2048:4096]
+  # Only overlapping four-frame windows need the middle-frame crop.
+  audio_slice = audio_hat if num_frames < 4 else audio_hat[:, :, 2048:4096]
   detached_audio = audio_slice.detach().cpu()
   audio_np = detached_audio.numpy()
   audio_int16 = (audio_np * 32767).astype(np.int16)
@@ -108,6 +109,13 @@ async def tokens_decoder(token_gen):
                     audio_samples = convert_to_audio(buffer_to_proc, count)
                     if audio_samples is not None:
                         yield audio_samples
+
+    # A short stream never reached the first four-frame window. Decode
+    # its complete frames once, without replaying any streaming windows.
+    if 7 <= count < 28:
+        audio_samples = convert_to_audio(buffer, count)
+        if audio_samples is not None:
+            yield audio_samples
 
 
 # ------------------ Synchronous Tokens Decoder Wrapper ------------------ #
